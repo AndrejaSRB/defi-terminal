@@ -1,15 +1,30 @@
 import { useCallback } from 'react';
-import { useAtomValue, useStore } from 'jotai';
+import { atom, useAtomValue, useStore } from 'jotai';
 import { activeTokenAtom } from '@/atoms/active-token';
 import { activeNormalizerAtom } from '@/atoms/dex';
 import { assetMetaAtom } from '@/atoms/asset-meta';
 import { pricesAtom } from '@/atoms/prices';
 import { allAssetCtxsAtom } from '@/atoms/all-asset-ctxs';
 
+/**
+ * Chart can init once asset meta is loaded and *some* price source exists.
+ * REST asset ctxs (mark prices) land before the WS connects, so don't block
+ * on the WS prices stream — HL's allMids sends no snapshot on subscribe and
+ * its first message can take ~10s.
+ *
+ * Derived boolean atom: only re-renders when readiness flips, not per tick.
+ */
+const chartReadyAtom = atom(
+	(get) =>
+		get(assetMetaAtom).size > 0 &&
+		(get(allAssetCtxsAtom).size > 0 ||
+			Object.keys(get(pricesAtom)).length > 0),
+);
+
 export function useChartData() {
 	const token = useAtomValue(activeTokenAtom);
 	const normalizer = useAtomValue(activeNormalizerAtom);
-	const assetMeta = useAtomValue(assetMetaAtom);
+	const assetMetaReady = useAtomValue(chartReadyAtom);
 	const store = useStore();
 
 	// Stable reference — store.get always reads latest values
@@ -27,13 +42,10 @@ export function useChartData() {
 		[],
 	);
 
-	const prices = useAtomValue(pricesAtom);
-	const hasPrices = Object.keys(prices).length > 0;
-
 	return {
 		token,
 		normalizer,
-		assetMetaReady: assetMeta.size > 0 && hasPrices,
+		assetMetaReady,
 		getPrice,
 	};
 }

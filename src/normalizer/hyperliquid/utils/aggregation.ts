@@ -22,12 +22,14 @@ export function aggKey(level: AggregationLevel): string {
  * so the same array is returned for most price ticks. Prevents downstream
  * re-renders from new object references.
  */
+const FALLBACK_LEVELS: AggregationLevel[] = [
+	{ label: 'Raw', tickSize: 0, nSigFigs: null, mantissa: null },
+];
 let cachedRawTick = 0;
 let cachedLevels: AggregationLevel[] = [];
 
 export function getAggregationLevels(midPrice: number): AggregationLevel[] {
-	if (midPrice <= 0)
-		return [{ label: 'Raw', tickSize: 0, nSigFigs: null, mantissa: null }];
+	if (midPrice <= 0) return FALLBACK_LEVELS;
 
 	const rawTick = Math.pow(10, Math.floor(Math.log10(midPrice)) - 4);
 
