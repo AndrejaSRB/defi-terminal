@@ -6,17 +6,62 @@
 ![Bun](https://img.shields.io/badge/Bun-000000?logo=bun&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)
 
-A high-performance multi-DEX trading terminal built around hexagonal architecture and real-time execution systems.
+How I design real-time frontends that connect to multiple trading backends: streaming WebSocket data, recovery after dropped connections, and pluggable adapters so a new backend plugs in without touching the UI.
 
-Currently integrated with **HyperLiquid** and **Extended (StarkNet)**.
+**[Live demo →](https://defi-terminal-seven.vercel.app/)** · [Architecture](docs/architecture.md) · [WebSocket design](docs/websocket.md) · [Tests](#testing)
+
+Under the hood it's a multi-DEX trading terminal, currently integrated with **HyperLiquid** and **Extended (StarkNet)**.
 
 ## Architecture
 
-Hexagonal (Ports & Adapters) with strict frontend layering:
+Hexagonal (Ports & Adapters): the UI only talks to one `DexNormalizer` interface, and each exchange is an adapter behind it. Data flows one way, from transport up to render.
 
+```mermaid
+flowchart TB
+    subgraph Backends["Trading backends"]
+        HLAPI["HyperLiquid<br/>WS + REST"]
+        EXTAPI["Extended (StarkNet)<br/>WS + REST"]
+    end
+
+    subgraph Services["services/ — transport, framework-agnostic"]
+        WSProxy["tradingWs proxy<br/>(one client interface)"]
+        Single["TradingWebSocket<br/>one multiplexed socket"]
+        Multi["MultiStreamWebSocket<br/>one socket per channel"]
+        Lifecycle["heartbeat · backoff + jitter<br/>online/offline · tab visibility<br/>send queue · last-message cache"]
+    end
+
+    subgraph Normalizer["normalizer/ — adapters behind one port"]
+        Port{{"DexNormalizer port<br/>+ ProtocolHooks"}}
+        HL["HyperLiquid adapter"]
+        EXT["Extended adapter"]
+        Acc["OrderBookAccumulator<br/>snapshot + delta merge"]
+    end
+
+    subgraph App["React app"]
+        Hooks["hooks/ — subscribe,<br/>reconcile via REST on reconnect"]
+        Atoms["atoms/ — Jotai raw state"]
+        UI["components/ — render only"]
+    end
+
+    HLAPI <--> Single
+    EXTAPI <--> Multi
+    Single --- WSProxy
+    Multi --- WSProxy
+    Lifecycle -.- Single
+    Lifecycle -.- Multi
+
+    HL --> Port
+    EXT --> Port
+    EXT --> Acc
+    Port -. "wire format hooks" .-> WSProxy
+
+    WSProxy -- "messages" --> Hooks
+    Port -- "parse / format / REST snapshots" --> Hooks
+    Hooks -- "onReconnect → REST refetch" --> HLAPI
+    Hooks --> Atoms --> UI
 ```
-WebSocket (service) → Normalizer (data layer) → Atoms (raw state) → Hooks (orchestrate) → UI (render)
-```
+
+The WebSocket clients know nothing about any exchange. Each adapter supplies `ProtocolHooks` (subscribe format, message parsing, ping/pong), so adding a backend means writing one adapter. See [Adding a New DEX](docs/adding-a-dex.md).
 
 ```
 src/
@@ -57,13 +102,25 @@ bun run dev
 
 ## Commands
 
-| Command          | Description                  |
-| ---------------- | ---------------------------- |
-| `bun run dev`    | Start dev server             |
-| `bun run build`  | Typecheck + production build |
-| `bun run format` | Format with Biome            |
-| `bun run lint`   | Lint with oxlint             |
-| `bun run check`  | Format + lint + typecheck    |
+| Command          | Description                       |
+| ---------------- | --------------------------------- |
+| `bun run dev`    | Start dev server                  |
+| `bun run build`  | Typecheck + production build      |
+| `bun run format` | Format with Biome                 |
+| `bun run lint`   | Lint with oxlint                  |
+| `bun run test`   | Run the test suite (Vitest)       |
+| `bun run check`  | Format + lint + typecheck + tests |
+
+## Testing
+
+WebSockets have no delivery guarantees, so the parts most likely to break quietly are the ones that recover from a dropped connection. Those are what the tests cover, running against a fake WebSocket and fake timers (no network):
+
+- [`single-connection.test.ts`](src/services/websocket/single-connection.test.ts): **reconnect reconciliation.** `onReconnect` (REST refetch) fires exactly once per reconnect, never on the first connect, a manual disconnect or a normal close. All channels are resubscribed *before* reconciliation starts. Covers recovery after dropped sockets, missed pongs, offline → online, and long-hidden tabs. Also checks exponential backoff, the 30s cap, giving up after 10 attempts, and the send queue flushing after a reconnect.
+- [`orderbook-accumulator.test.ts`](src/normalizer/orderbook-accumulator.test.ts): **snapshot + delta merge.** Deltas that arrive before the REST snapshot are buffered and replayed in order on top of it, never twice. Zero-size levels are removed, and the book is sorted correctly.
+
+```bash
+bun run test
+```
 
 ## Documentation
 
