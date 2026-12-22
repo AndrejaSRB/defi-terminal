@@ -17,8 +17,7 @@ import { allAssetCtxsAtom } from '@/atoms/all-asset-ctxs';
 const chartReadyAtom = atom(
 	(get) =>
 		get(assetMetaAtom).size > 0 &&
-		(get(allAssetCtxsAtom).size > 0 ||
-			Object.keys(get(pricesAtom)).length > 0),
+		(get(allAssetCtxsAtom).size > 0 || Object.keys(get(pricesAtom)).length > 0),
 );
 
 export function useChartData() {
