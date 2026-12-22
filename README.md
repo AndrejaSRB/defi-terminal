@@ -7,11 +7,9 @@
 ![Bun](https://img.shields.io/badge/Bun-000000?logo=bun&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-06B6D4?logo=tailwindcss&logoColor=white)
 
-How I design real-time frontends that connect to multiple trading backends: streaming WebSocket data, recovery after dropped connections, and pluggable adapters so a new backend plugs in without touching the UI.
+A live trading terminal built on the architecture described in [Multi-DEX Trading System](https://github.com/AndrejaSRB/multi-dex-trading-system). One UI over multiple exchanges, currently **HyperLiquid** and **Extended (StarkNet)**.
 
 **[Live demo →](https://defi-terminal-seven.vercel.app/)** · [Architecture](docs/architecture.md) · [WebSocket design](docs/websocket.md) · [Tests](#testing)
-
-Under the hood it's a multi-DEX trading terminal, currently integrated with **HyperLiquid** and **Extended (StarkNet)**.
 
 ## Architecture
 
